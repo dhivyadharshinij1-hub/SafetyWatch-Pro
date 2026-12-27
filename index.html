@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SafetyWatch Pro - Industrial IoT Monitoring</title>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            },
+            danger: {
+              DEFAULT: '#ef4444',
+              bright: '#ff0055',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Leaflet CSS & JS for Interactive Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Chart.js for real-time telemetry graphs -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- MQTT.js over WebSockets -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-[#f8fafc] text-slate-800 antialiased min-h-screen flex flex-col font-sans selection:bg-blue-500 selection:text-white">
+
+  <!-- TOP NAVIGATION HEADER (Matching SafetyWatch Pro Screenshot) -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm transition-all">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+      
+      <!-- Brand & Project Title -->
+      <div class="flex items-center space-x-3.5">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-blue-700 via-indigo-600 to-blue-500 flex items-center justify-center text-white shadow-md shadow-blue-500/20 ring-4 ring-blue-50">
+          <i data-lucide="shield-check" class="w-6 h-6 stroke-[2.2]"></i>
+        </div>
+        <div>
+          <div class="flex items-center space-x-2">
+            <h1 class="text-xl font-extrabold tracking-tight text-slate-900 leading-none">SafetyWatch Pro</h1>
+            <span class="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full">v2.4 IoT</span>
+          </div>
+          <p class="text-[11px] font-bold text-slate-400 tracking-wider uppercase mt-1">INDUSTRIAL IOT MONITORING</p>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs (Dashboard, Map, Workers) -->
+      <nav class="hidden md:flex items-center bg-slate-100 p-1.5 rounded-full border border-slate-200/80 shadow-inner">
+        <button id="tab-btn-dashboard" onclick="switchTab('dashboard')" class="tab-btn active px-6 py-2 rounded-full text-xs font-bold transition-all flex items-center space-x-2">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Dashboard</span>
+        </button>
+        <button id="tab-btn-map" onclick="switchTab('map')" class="tab-btn px-6 py-2 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 transition-all flex items-center space-x-2">
+          <i data-lucide="map-pin" class="w-4 h-4"></i>
+          <span>Map</span>
+        </button>
+        <button id="tab-btn-workers" onclick="switchTab('workers')" class="tab-btn px-6 py-2 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 transition-all flex items-center space-x-2">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          <span>Workers</span>
+        </button>
+      </nav>
+
+      <!-- Connection Status & Controls -->
+      <div class="flex items-center space-x-3 sm:space-x-4">
+        
+        <!-- Simulation & Audio Controls -->
+        <button id="btn-sound-toggle" onclick="toggleBuzzerMute()" title="Toggle Siren Audio" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition-colors border border-slate-200 flex items-center space-x-1.5 text-xs font-medium">
+          <i id="sound-icon" data-lucide="volume-2" class="w-4 h-4 text-emerald-600"></i>
+          <span class="hidden sm:inline" id="sound-label">Audio ON</span>
+        </button>
+
+        <button onclick="openSimulationModal()" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition-all flex items-center space-x-1.5 shadow-sm">
+          <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+          <span>Simulation Lab</span>
+        </button>
+
+        <!-- MQTT Status Indicator -->
+        <div id="connection-pill" onclick="toggleMqttConfigModal()" class="cursor-pointer group flex items-center space-x-2 px-3 py-1.5 rounded-full text-xs font-bold tracking-wide border transition-all bg-emerald-50 text-emerald-700 border-emerald-200">
+          <span class="relative flex h-2 w-2">
+            <span id="conn-ping" class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span id="conn-dot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          </span>
+          <span id="connection-label">ONLINE</span>
+          <i data-lucide="wifi" class="w-3.5 h-3.5 opacity-60 group-hover:opacity-100"></i>
+        </div>
+
+        <!-- User / Operator Dropdown -->
+        <div class="relative">
+          <button id="user-menu-btn" onclick="toggleUserDropdown()" class="flex items-center space-x-2 px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition-colors text-xs font-semibold text-slate-700">
+            <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-slate-700 to-slate-900 text-white flex items-center justify-center font-bold text-[10px]">
+              OP
+            </div>
+            <span class="hidden sm:inline">Operator</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+          </button>
+          
+          <div id="user-menu-dropdown" class="hidden absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div class="px-4 py-2 border-b border-slate-100">
+              <p class="text-xs font-bold text-slate-900">Kongu Engineering College</p>
+              <p class="text-[11px] text-slate-500 truncate">Dept. of Electronics & Instrumentation</p>
+              <p class="text-[10px] text-blue-600 font-semibold mt-1">IoT Safety Hub #01</p>
+            </div>
+            <a href="javascript:void(0)" onclick="openProjectInfoModal()" class="flex items-center space-x-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50">
+              <i data-lucide="info" class="w-4 h-4 text-slate-400"></i>
+              <span>Project & Team Credits</span>
+            </a>
+            <a href="javascript:void(0)" onclick="toggleMqttConfigModal()" class="flex items-center space-x-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50">
+              <i data-lucide="settings" class="w-4 h-4 text-slate-400"></i>
+              <span>MQTT Broker Config</span>
+            </a>
+            <a href="javascript:void(0)" onclick="openRfidScanModal()" class="flex items-center space-x-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50">
+              <i data-lucide="scan-face" class="w-4 h-4 text-slate-400"></i>
+              <span>Simulate RFID Tag Tap</span>
+            </a>
+            <div class="border-t border-slate-100 my-1"></div>
+            <a href="javascript:void(0)" onclick="resetSystemData()" class="flex items-center space-x-2 px-4 py-2 text-xs text-red-600 hover:bg-red-50">
+              <i data-lucide="rotate-ccw" class="w-4 h-4 text-red-500"></i>
+              <span>Reset to Defaults</span>
+            </a>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Mobile Navigation Tab Bar -->
+    <div class="md:hidden flex border-t border-slate-200 bg-slate-50 px-3 py-2 justify-around">
+      <button onclick="switchTab('dashboard')" class="mobile-tab-btn flex flex-col items-center text-xs font-bold text-blue-600" id="m-tab-dashboard">
+        <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+        <span class="text-[10px]">Dashboard</span>
+      </button>
+      <button onclick="switchTab('map')" class="mobile-tab-btn flex flex-col items-center text-xs font-medium text-slate-600" id="m-tab-map">
+        <i data-lucide="map-pin" class="w-4 h-4"></i>
+        <span class="text-[10px]">Map</span>
+      </button>
+      <button onclick="switchTab('workers')" class="mobile-tab-btn flex flex-col items-center text-xs font-medium text-slate-600" id="m-tab-workers">
+        <i data-lucide="users" class="w-4 h-4"></i>
+        <span class="text-[10px]">Workers</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN VIEW CONTAINER -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ========================================== -->
+    <!-- TAB 1: DASHBOARD (Exact Match to Slide 8) -->
+    <!-- ========================================== -->
+    <section id="view-dashboard" class="space-y-6">
+
+      <!-- TOP METRIC CARDS (4-Column Grid) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        
+        <!-- Safety Score -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm relative overflow-hidden flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Safety Score</p>
+            <div class="flex items-baseline space-x-1 mt-1.5">
+              <span id="metric-safety-score" class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">90.5%</span>
+            </div>
+            <div class="flex items-center space-x-1.5 mt-2 text-xs font-medium text-emerald-600">
+              <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+              <span>Optimal Compliance</span>
+            </div>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 border border-blue-200/60 flex items-center justify-center shrink-0">
+            <i data-lucide="shield" class="w-6 h-6 stroke-[2.2]"></i>
+          </div>
+        </div>
+
+        <!-- Safe Zones -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Safe Zones</p>
+            <div class="flex items-baseline space-x-1 mt-1.5">
+              <span id="metric-safe-zones" class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">2</span>
+              <span class="text-xs font-semibold text-slate-400">/ 4 total</span>
+            </div>
+            <div class="flex items-center space-x-1.5 mt-2 text-xs font-medium text-emerald-600">
+              <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+              <span>Storage & Warehouse safe</span>
+            </div>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200/60 flex items-center justify-center shrink-0">
+            <i data-lucide="shield-alert" class="w-6 h-6 stroke-[2.2]"></i>
+          </div>
+        </div>
+
+        <!-- Active Alerts -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Alerts</p>
+            <div class="flex items-baseline space-x-1 mt-1.5">
+              <span id="metric-active-alerts" class="text-3xl sm:text-4xl font-extrabold text-danger-bright tracking-tight">2</span>
+              <span class="text-xs font-semibold text-red-400">Immediate</span>
+            </div>
+            <div class="flex items-center space-x-1.5 mt-2 text-xs font-medium text-red-500">
+              <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+              <span>1 Danger • 1 Warning</span>
+            </div>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-red-50 text-red-500 border border-red-200/60 flex items-center justify-center shrink-0">
+            <i data-lucide="bell" class="w-6 h-6 stroke-[2.2]"></i>
+          </div>
+        </div>
+
+        <!-- Active Workers -->
+        <div class="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Workers</p>
+            <div class="flex items-baseline space-x-1 mt-1.5">
+              <span id="metric-active-workers" class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">4</span>
+              <span class="text-xs font-semibold text-slate-400">/ 6 registered</span>
+            </div>
+            <div class="flex items-center space-x-1.5 mt-2 text-xs font-medium text-blue-600">
+              <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+              <span>GPS Wearables Online</span>
+            </div>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 border border-indigo-200/60 flex items-center justify-center shrink-0">
+            <i data-lucide="user-check" class="w-6 h-6 stroke-[2.2]"></i>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- CRITICAL ALERTS BANNER (Slide 8 style) -->
+      <div id="critical-alert-banner" class="bg-[#ff0055] text-white rounded-2xl px-6 py-4 shadow-lg shadow-pink-500/20 flex flex-col sm:flex-row items-center justify-between gap-4 transition-all duration-300">
+        <div class="flex items-center space-x-3.5 text-center sm:text-left">
+          <div class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0 text-white animate-pulse">
+            <i data-lucide="alert-octagon" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-base tracking-tight leading-snug">Critical alerts active — take immediate action</h3>
+            <p class="text-xs text-white/90">Gas leak detected at Loading Dock & Elevated CO2 in Manufacturing Floor</p>
+          </div>
+        </div>
+        <div class="flex items-center space-x-2 shrink-0">
+          <button onclick="triggerEmergencyBuzzer()" class="px-4 py-2 bg-black/30 hover:bg-black/40 text-white text-xs font-bold rounded-xl transition-all border border-white/20 flex items-center space-x-1.5">
+            <i data-lucide="megaphone" class="w-3.5 h-3.5"></i>
+            <span>Sound Wearables</span>
+          </button>
+          <button onclick="scrollToAlerts()" class="px-5 py-2 bg-white text-[#ff0055] hover:bg-slate-50 text-xs font-extrabold rounded-xl shadow-md transition-transform active:scale-95">
+            View Alerts
+          </button>
+        </div>
+      </div>
+
+      <!-- MAIN SENSOR MONITORING & FACILITY GRID -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+        <!-- 6 SENSOR TELEMETRY CARDS (2x3 Grid inside Left 2 Cols) -->
+        <div class="lg:col-span-2 space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <h2 class="text-base font-bold text-slate-900 tracking-tight">Environmental Sensor Telemetry</h2>
+              <span class="text-[10px] bg-slate-200 text-slate-700 font-semibold px-2 py-0.5 rounded-full">ESP32 + MQ2 + MQ135 + DHT22</span>
+            </div>
+            <button onclick="refreshSensorData()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center space-x-1">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Live Ping</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+
+            <!-- Card 1: CO Level (MQ-135) -->
+            <div class="sensor-card bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm transition-all hover:shadow-md">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-slate-600 flex items-center space-x-1.5">
+                  <i data-lucide="wind" class="w-4 h-4 text-slate-400"></i>
+                  <span>CO Level</span>
+                </span>
+                <span id="badge-co" class="badge-safe px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase">SAFE</span>
+              </div>
+              <div class="flex items-baseline space-x-1">
+                <span id="val-co" class="text-2xl font-black text-slate-900 tracking-tight">398.23</span>
+                <span class="text-xs font-bold text-slate-500">ppm</span>
+              </div>
+              <!-- Progress Bar -->
+              <div class="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
+                <div id="bar-co" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style="width: 39.8%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2.5 text-[11px] text-slate-400 font-medium">
+                <span>Threshold: <strong class="text-slate-600">1000 ppm</strong></span>
+                <span class="flex items-center space-x-0.5 text-emerald-600">
+                  <i data-lucide="arrow-down-right" class="w-3 h-3"></i>
+                  <span>Trend: down</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- Card 2: Temperature (DHT22) -->
+            <div class="sensor-card bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm transition-all hover:shadow-md">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-slate-600 flex items-center space-x-1.5">
+                  <i data-lucide="thermometer" class="w-4 h-4 text-slate-400"></i>
+                  <span>Temperature</span>
+                </span>
+                <span id="badge-temp" class="badge-safe px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase">SAFE</span>
+              </div>
+              <div class="flex items-baseline space-x-1">
+                <span id="val-temp" class="text-2xl font-black text-slate-900 tracking-tight">22.74</span>
+                <span class="text-xs font-bold text-slate-500">°C</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
+                <div id="bar-temp" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style="width: 45.4%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2.5 text-[11px] text-slate-400 font-medium">
+                <span>Threshold: <strong class="text-slate-600">50 °C</strong></span>
+                <span class="flex items-center space-x-0.5 text-emerald-600">
+                  <i data-lucide="arrow-down-right" class="w-3 h-3"></i>
+                  <span>Trend: down</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- Card 3: Air Quality (AQI) (MQ-135) -->
+            <div class="sensor-card bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm transition-all hover:shadow-md">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-slate-600 flex items-center space-x-1.5">
+                  <i data-lucide="gauge" class="w-4 h-4 text-slate-400"></i>
+                  <span>Air Quality (AQI)</span>
+                </span>
+                <span id="badge-aqi" class="badge-safe px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase">SAFE</span>
+              </div>
+              <div class="flex items-baseline space-x-1">
+                <span id="val-aqi" class="text-2xl font-black text-slate-900 tracking-tight">39.27</span>
+                <span class="text-xs font-bold text-slate-500">AQI</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
+                <div id="bar-aqi" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style="width: 26.1%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2.5 text-[11px] text-slate-400 font-medium">
+                <span>Threshold: <strong class="text-slate-600">150 AQI</strong></span>
+                <span class="flex items-center space-x-0.5 text-emerald-600">
+                  <i data-lucide="arrow-down-right" class="w-3 h-3"></i>
+                  <span>Trend: down</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- Card 4: Humidity (DHT11) -->
+            <div class="sensor-card bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm transition-all hover:shadow-md">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-slate-600 flex items-center space-x-1.5">
+                  <i data-lucide="droplets" class="w-4 h-4 text-blue-500"></i>
+                  <span>Humidity (DHT11)</span>
+                </span>
+                <span id="badge-humidity" class="badge-safe px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase">SAFE</span>
+              </div>
+              <div class="flex items-baseline space-x-1">
+                <span id="val-humidity" class="text-2xl font-black text-slate-900 tracking-tight">43.3</span>
+                <span class="text-xs font-bold text-slate-500">%</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
+                <div id="bar-humidity" class="bg-blue-500 h-1.5 rounded-full transition-all duration-500" style="width: 43.3%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2.5 text-[11px] text-slate-400 font-medium">
+                <span>Threshold: <strong class="text-slate-600">70 %</strong></span>
+                <span class="flex items-center space-x-0.5 text-emerald-600">
+                  <i data-lucide="check" class="w-3 h-3"></i>
+                  <span>Trend: optimal</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- Card 5: Radiation / Toxic -->
+            <div class="sensor-card bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm transition-all hover:shadow-md">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-slate-600 flex items-center space-x-1.5">
+                  <i data-lucide="zap" class="w-4 h-4 text-slate-400"></i>
+                  <span>Radiation</span>
+                </span>
+                <span id="badge-rad" class="badge-safe px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase">SAFE</span>
+              </div>
+              <div class="flex items-baseline space-x-1">
+                <span id="val-rad" class="text-2xl font-black text-slate-900 tracking-tight">0.02</span>
+                <span class="text-xs font-bold text-slate-500">mSv</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
+                <div id="bar-rad" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style="width: 4%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2.5 text-[11px] text-slate-400 font-medium">
+                <span>Threshold: <strong class="text-slate-600">0.5 mSv</strong></span>
+                <span class="flex items-center space-x-0.5 text-slate-500">
+                  <i data-lucide="minus" class="w-3 h-3"></i>
+                  <span>Trend: stable</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- Card 6: Gas Leak (MQ-2) -->
+            <div class="sensor-card bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm transition-all hover:shadow-md">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold text-slate-600 flex items-center space-x-1.5">
+                  <i data-lucide="flame" class="w-4 h-4 text-slate-400"></i>
+                  <span>Gas Leak (MQ-2)</span>
+                </span>
+                <span id="badge-gas" class="badge-safe px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase">SAFE</span>
+              </div>
+              <div class="flex items-baseline space-x-1">
+                <span id="val-gas" class="text-2xl font-black text-slate-900 tracking-tight">1.12</span>
+                <span class="text-xs font-bold text-slate-500">ppm</span>
+              </div>
+              <div class="w-full bg-slate-100 rounded-full h-1.5 mt-3 overflow-hidden">
+                <div id="bar-gas" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style="width: 22.4%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2.5 text-[11px] text-slate-400 font-medium">
+                <span>Threshold: <strong class="text-slate-600">5 ppm</strong></span>
+                <span class="flex items-center space-x-0.5 text-slate-500">
+                  <i data-lucide="minus" class="w-3 h-3"></i>
+                  <span>Trend: stable</span>
+                </span>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Real-Time Telemetry Chart -->
+          <div class="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm">
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Live Environmental History</h3>
+                <p class="text-xs text-slate-400">Real-time stream from ESP32 edge microcontroller</p>
+              </div>
+              <div class="flex items-center space-x-2 text-xs">
+                <span class="inline-flex items-center text-blue-600 font-semibold">
+                  <span class="w-2 h-2 rounded-full bg-blue-500 mr-1.5"></span> CO (ppm)
+                </span>
+                <span class="inline-flex items-center text-emerald-600 font-semibold">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span> Temp (°C)
+                </span>
+                <span class="inline-flex items-center text-amber-600 font-semibold">
+                  <span class="w-2 h-2 rounded-full bg-amber-500 mr-1.5"></span> Gas (ppm)
+                </span>
+              </div>
+            </div>
+            <div class="h-56 w-full">
+              <canvas id="liveTelemetryChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT SIDEBAR: FACILITY ZONES & WORKERS OVERVIEW (Slide 8 style) -->
+        <div class="space-y-6">
+
+          <!-- Facility Zones Card -->
+          <div class="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="text-sm font-bold text-slate-900">Facility Zones</h3>
+              <span class="text-xs font-semibold text-slate-400">4 Monitored</span>
+            </div>
+
+            <div class="space-y-3.5">
+              
+              <!-- Zone 1: Manufacturing Floor -->
+              <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100 hover:bg-slate-100/60 transition-colors">
+                <div class="flex items-center space-x-3">
+                  <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+                  <div>
+                    <h4 class="text-xs font-bold text-slate-900">Manufacturing Floor</h4>
+                    <p class="text-[11px] text-slate-500">3 workers • 2 alerts</p>
+                  </div>
+                </div>
+                <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                  WARNING
+                </span>
+              </div>
+
+              <!-- Zone 2: Chemical Storage -->
+              <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100 hover:bg-slate-100/60 transition-colors">
+                <div class="flex items-center space-x-3">
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+                  <div>
+                    <h4 class="text-xs font-bold text-slate-900">Chemical Storage</h4>
+                    <p class="text-[11px] text-slate-500">1 workers • 0 alerts</p>
+                  </div>
+                </div>
+                <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                  SAFE
+                </span>
+              </div>
+
+              <!-- Zone 3: Warehouse -->
+              <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50/80 border border-slate-100 hover:bg-slate-100/60 transition-colors">
+                <div class="flex items-center space-x-3">
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+                  <div>
+                    <h4 class="text-xs font-bold text-slate-900">Warehouse</h4>
+                    <p class="text-[11px] text-slate-500">1 workers • 0 alerts</p>
+                  </div>
+                </div>
+                <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                  SAFE
+                </span>
+              </div>
+
+              <!-- Zone 4: Loading Dock -->
+              <div class="flex items-center justify-between p-3 rounded-2xl bg-red-50/60 border border-red-100 hover:bg-red-50 transition-colors">
+                <div class="flex items-center space-x-3">
+                  <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse shrink-0"></span>
+                  <div>
+                    <h4 class="text-xs font-bold text-slate-900">Loading Dock</h4>
+                    <p class="text-[11px] text-red-600 font-medium">1 workers • 3 alerts</p>
+                  </div>
+                </div>
+                <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-red-200 text-red-800">
+                  DANGER
+                </span>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Workers Overview Card (Slide 8 style) -->
+          <div class="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm">
+            <h3 class="text-sm font-bold text-slate-900 mb-4">Workers Overview</h3>
+            <div class="grid grid-cols-2 gap-4">
+              <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+                <p class="text-[11px] font-semibold text-slate-500">Total Workers</p>
+                <p id="ov-total-workers" class="text-2xl font-black text-slate-900 mt-1">6</p>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-100">
+                <p class="text-[11px] font-semibold text-blue-700">Active</p>
+                <p id="ov-active-workers" class="text-2xl font-black text-blue-700 mt-1">4</p>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-100">
+                <p class="text-[11px] font-semibold text-amber-700">On Break</p>
+                <p id="ov-break-workers" class="text-2xl font-black text-amber-700 mt-1">1</p>
+              </div>
+              <div class="p-3.5 rounded-2xl bg-slate-100/70 border border-slate-200">
+                <p class="text-[11px] font-semibold text-slate-600">Offline</p>
+                <p id="ov-offline-workers" class="text-2xl font-black text-slate-700 mt-1">1</p>
+              </div>
+            </div>
+            
+            <button onclick="switchTab('workers')" class="w-full mt-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors flex items-center justify-center space-x-1.5">
+              <span>Manage Wearables & RFID</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- RECENT ALERTS SECTION (Slide 8 style) -->
+      <div id="recent-alerts-card" class="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center space-x-2">
+            <h3 class="text-sm font-bold text-slate-900">Recent Alerts</h3>
+            <span id="alerts-count-badge" class="text-xs bg-slate-100 text-slate-600 font-semibold px-2 py-0.5 rounded-full">2 total</span>
+          </div>
+          <button onclick="clearAcknowledgedAlerts()" class="text-xs text-slate-500 hover:text-slate-800 font-semibold">
+            Clear Logs
+          </button>
+        </div>
+
+        <div id="alerts-list-container" class="space-y-3">
+          
+          <!-- Alert 1 -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl bg-red-50/70 border border-red-200 gap-2">
+            <div class="flex items-start space-x-3">
+              <div class="w-8 h-8 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="flame" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="flex items-center space-x-2">
+                  <h4 class="text-xs font-extrabold text-red-900">Gas Leak</h4>
+                  <span class="text-xs text-red-600 font-semibold">• zone-loading</span>
+                </div>
+                <p class="text-xs text-red-700 mt-0.5">Gas concentration rising rapidly at Loading Dock (3.8 ppm)</p>
+              </div>
+            </div>
+            <div class="flex items-center space-x-3 shrink-0 self-end sm:self-center">
+              <span class="text-xs font-mono text-red-500 font-bold">2:06:02 PM</span>
+              <button onclick="acknowledgeAlert(this)" class="px-2.5 py-1 text-[11px] font-bold bg-white text-red-700 border border-red-200 rounded-lg hover:bg-red-50">
+                Acknowledge
+              </button>
+            </div>
+          </div>
+
+          <!-- Alert 2 -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl bg-amber-50/70 border border-amber-200 gap-2">
+            <div class="flex items-start space-x-3">
+              <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="wind" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="flex items-center space-x-2">
+                  <h4 class="text-xs font-extrabold text-amber-900">CO2 Alert</h4>
+                  <span class="text-xs text-amber-700 font-semibold">• zone-manufacturing</span>
+                </div>
+                <p class="text-xs text-amber-800 mt-0.5">CO2 above recommended industrial comfort level (820 ppm)</p>
+              </div>
+            </div>
+            <div class="flex items-center space-x-3 shrink-0 self-end sm:self-center">
+              <span class="text-xs font-mono text-amber-600 font-bold">1:46:02 PM</span>
+              <button onclick="acknowledgeAlert(this)" class="px-2.5 py-1 text-[11px] font-bold bg-white text-amber-700 border border-amber-200 rounded-lg hover:bg-amber-50">
+                Acknowledge
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: MAP VIEW (Exact Match to Slide 9)   -->
+    <!-- ========================================== -->
+    <section id="view-map" class="hidden space-y-5">
+      
+      <div class="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900 tracking-tight flex items-center space-x-2">
+            <span>Live GPS Worker Tracking & Danger Geofencing</span>
+            <span class="text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 rounded-full">Leaflet Engine</span>
+          </h2>
+          <p class="text-xs text-slate-500 mt-1">Real-time coordinates streamed from ESP32 wearable GPS modules with perimeter alerts</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="recenterMap()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center space-x-1.5">
+            <i data-lucide="crosshair" class="w-3.5 h-3.5 text-blue-600"></i>
+            <span>Recenter Map</span>
+          </button>
+          <button onclick="simulateWorkerMovements()" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold flex items-center space-x-1.5">
+            <i data-lucide="footprints" class="w-3.5 h-3.5"></i>
+            <span>Simulate Patrols</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Map Container Card -->
+      <div class="bg-white rounded-3xl p-3 border border-slate-200/90 shadow-sm relative">
+        <div id="safety-map" class="w-full h-[620px] rounded-2xl z-10 overflow-hidden"></div>
+        
+        <!-- Floating Map Legend Overlay -->
+        <div class="absolute bottom-6 left-6 z-20 bg-white/95 backdrop-blur-md p-4 rounded-2xl shadow-xl border border-slate-200 text-xs max-w-xs space-y-2.5">
+          <p class="font-extrabold text-slate-900 text-[11px] uppercase tracking-wider">Facility Geofence Status</p>
+          <div class="space-y-1.5 text-slate-600">
+            <div class="flex items-center space-x-2">
+              <span class="w-3 h-3 rounded-full bg-emerald-500/80 border border-emerald-600"></span>
+              <span>Safe Zone (Chemical Storage, Warehouse)</span>
+            </div>
+            <div class="flex items-center space-x-2">
+              <span class="w-3 h-3 rounded-full bg-amber-500/80 border border-amber-600"></span>
+              <span>Warning Zone (Manufacturing Floor)</span>
+            </div>
+            <div class="flex items-center space-x-2">
+              <span class="w-3 h-3 rounded-full bg-red-500/80 border border-red-600"></span>
+              <span>Hazard / Evacuation (Loading Dock)</span>
+            </div>
+            <div class="flex items-center space-x-2 pt-1 border-t border-slate-100">
+              <span class="w-3 h-3 rounded-full bg-blue-600"></span>
+              <span>Active Worker GPS Pin</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ============================================== -->
+    <!-- TAB 3: WORKERS & DEVICES (Exact Match Slide 10)-->
+    <!-- ============================================== -->
+    <section id="view-workers" class="hidden space-y-6">
+
+      <!-- Add Worker / Device Card (Matching Slide 10 layout) -->
+      <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm max-w-3xl mx-auto">
+        <div class="flex items-center justify-between mb-6">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900 tracking-tight">Add Worker / Device (local only)</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Register industrial personnel and pair with ESP32 wearable hardware</p>
+          </div>
+          <button onclick="openRfidScanModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center space-x-1.5">
+            <i data-lucide="credit-card" class="w-3.5 h-3.5"></i>
+            <span>Scan RFID Card</span>
+          </button>
+        </div>
+
+        <form id="add-worker-form" onsubmit="handleWorkerFormSubmit(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            
+            <!-- Worker ID -->
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Worker ID (optional)</label>
+              <input type="text" id="form-worker-id" placeholder="e.g. 25EIR017" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium placeholder-slate-400">
+            </div>
+
+            <!-- Name -->
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Name <span class="text-red-500">*</span></label>
+              <input type="text" id="form-worker-name" required placeholder="e.g. Dhivya Dharshini J" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium placeholder-slate-400">
+            </div>
+
+            <!-- Role -->
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Role <span class="text-red-500">*</span></label>
+              <input type="text" id="form-worker-role" required placeholder="e.g. Safety Officer / Plant Operator" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium placeholder-slate-400">
+            </div>
+
+            <!-- Zone -->
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Zone <span class="text-red-500">*</span></label>
+              <select id="form-worker-zone" required class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium bg-white">
+                <option value="Manufacturing Floor">Manufacturing Floor</option>
+                <option value="Chemical Storage">Chemical Storage</option>
+                <option value="Warehouse">Warehouse</option>
+                <option value="Loading Dock">Loading Dock</option>
+              </select>
+            </div>
+
+            <!-- Device ID -->
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">Device ID <span class="text-red-500">*</span></label>
+              <input type="text" id="form-device-id" required placeholder="e.g. ESP32-WRK-001" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium placeholder-slate-400">
+            </div>
+
+            <!-- MQTT Broker URL -->
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1.5">MQTT Broker URL</label>
+              <input type="text" id="form-mqtt-url" value="wss://broker.emqx.io:8084/mqtt" placeholder="wss://broker.emqx.io:8084/mqtt" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-mono font-medium placeholder-slate-400">
+            </div>
+
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <button type="submit" class="px-7 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-md active:scale-95 flex items-center space-x-1.5">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              <span>Add</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Workers & Devices List (Slide 10 style) -->
+      <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm max-w-6xl mx-auto">
+        <div class="flex items-center justify-between mb-6">
+          <div class="flex items-center space-x-2">
+            <h2 class="text-base font-extrabold text-slate-900 tracking-tight">Workers & Devices</h2>
+            <span id="workers-count-pill" class="text-xs bg-slate-100 text-slate-600 font-bold px-2.5 py-0.5 rounded-full">6 Personnel</span>
+          </div>
+          <button onclick="renderWorkersList()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors flex items-center space-x-1.5">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        <!-- Dynamic Workers Cards / Table Grid -->
+        <div id="workers-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <!-- Populated dynamically by app.js -->
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ============================================== -->
+  <!-- MODAL: SIMULATION LAB (Demo Helper)           -->
+  <!-- ============================================== -->
+  <div id="modal-simulation" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+      <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+            <i data-lucide="cpu" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">IoT Hardware Simulation Lab</h3>
+            <p class="text-[11px] text-slate-500">Test live threshold alerts, gas leaks & GPS tracking without physical ESP32</p>
+          </div>
+        </div>
+        <button onclick="closeSimulationModal()" class="text-slate-400 hover:text-slate-600 p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="space-y-4 text-xs">
+        <p class="text-slate-600 leading-relaxed">
+          Quickly simulate hazardous industrial scenarios to demonstrate your Proof of Concept in real time:
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button onclick="applyScenario('normal')" class="p-3 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 text-left transition-all">
+            <div class="flex items-center space-x-2 text-emerald-700 font-bold mb-1">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              <span>All Normal</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Low gas, safe temp, 0 active hazards.</p>
+          </button>
+
+          <button onclick="applyScenario('gas_leak')" class="p-3 rounded-2xl border border-slate-200 hover:border-red-400 hover:bg-red-50/50 text-left transition-all">
+            <div class="flex items-center space-x-2 text-red-600 font-bold mb-1">
+              <i data-lucide="flame" class="w-4 h-4"></i>
+              <span>Gas Leak Hazard</span>
+            </div>
+            <p class="text-[11px] text-slate-500">MQ-2 spikes to 6.8 ppm at Loading Dock. Triggers buzzer.</p>
+          </button>
+
+          <button onclick="applyScenario('high_temp')" class="p-3 rounded-2xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 text-left transition-all">
+            <div class="flex items-center space-x-2 text-amber-700 font-bold mb-1">
+              <i data-lucide="thermometer-snowflake" class="w-4 h-4"></i>
+              <span>Overheat Alarm</span>
+            </div>
+            <p class="text-[11px] text-slate-500">DHT22 temp rises to 56.5°C in Manufacturing Floor.</p>
+          </button>
+
+          <button onclick="applyScenario('man_down')" class="p-3 rounded-2xl border border-slate-200 hover:border-purple-400 hover:bg-purple-50/50 text-left transition-all">
+            <div class="flex items-center space-x-2 text-purple-700 font-bold mb-1">
+              <i data-lucide="user-x" class="w-4 h-4"></i>
+              <span>Worker SOS / Fall</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Emergency SOS button triggered by Likith C.</p>
+          </button>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+          <label class="flex items-center space-x-2 cursor-pointer">
+            <input type="checkbox" id="sim-auto-fluctuate" checked onchange="toggleAutoFluctuation(this)" class="w-4 h-4 text-blue-600 rounded">
+            <span class="text-slate-700 font-medium">Continuous random telemetry jitter (1.5s)</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: RFID CARD TAP SIMULATOR                -->
+  <!-- ============================================== -->
+  <div id="modal-rfid" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200 text-center">
+      <div class="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 mx-auto flex items-center justify-center mb-4">
+        <i data-lucide="nfc" class="w-7 h-7 animate-pulse"></i>
+      </div>
+      <h3 class="text-base font-extrabold text-slate-900">RC522 RFID Card Swiper</h3>
+      <p class="text-xs text-slate-500 mt-1 mb-5">Simulates worker physical badge swipe at entry/exit turnstile</p>
+
+      <div class="space-y-2 text-left">
+        <button onclick="tapRfid('25EIR017', 'Dhivya Dharshini J')" class="w-full p-3 rounded-xl border border-slate-200 hover:bg-blue-50 hover:border-blue-300 flex items-center justify-between transition-colors">
+          <div>
+            <p class="text-xs font-bold text-slate-900">Dhivya Dharshini J</p>
+            <p class="text-[10px] text-slate-400 font-mono">UID: 9A:2F:7C:1E (25EIR017)</p>
+          </div>
+          <span class="text-[10px] font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">Tap Badge</span>
+        </button>
+
+        <button onclick="tapRfid('25EIR009', 'Devika B')" class="w-full p-3 rounded-xl border border-slate-200 hover:bg-blue-50 hover:border-blue-300 flex items-center justify-between transition-colors">
+          <div>
+            <p class="text-xs font-bold text-slate-900">Devika B</p>
+            <p class="text-[10px] text-slate-400 font-mono">UID: 44:B1:9D:02 (25EIR009)</p>
+          </div>
+          <span class="text-[10px] font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">Tap Badge</span>
+        </button>
+
+        <button onclick="tapRfid('25EIR127', 'Likith C')" class="w-full p-3 rounded-xl border border-slate-200 hover:bg-blue-50 hover:border-blue-300 flex items-center justify-between transition-colors">
+          <div>
+            <p class="text-xs font-bold text-slate-900">Likith C</p>
+            <p class="text-[10px] text-slate-400 font-mono">UID: F3:88:1A:65 (25EIR127)</p>
+          </div>
+          <span class="text-[10px] font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">Tap Badge</span>
+        </button>
+
+        <button onclick="tapRfid('23EIR042', 'Jagatheeshvar S')" class="w-full p-3 rounded-xl border border-slate-200 hover:bg-blue-50 hover:border-blue-300 flex items-center justify-between transition-colors">
+          <div>
+            <p class="text-xs font-bold text-slate-900">Jagatheeshvar S</p>
+            <p class="text-[10px] text-slate-400 font-mono">UID: 12:C4:5E:90 (23EIR042)</p>
+          </div>
+          <span class="text-[10px] font-bold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">Tap Badge</span>
+        </button>
+      </div>
+
+      <button onclick="closeRfidScanModal()" class="mt-5 w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+        Close
+      </button>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: MQTT BROKER CONFIGURATION               -->
+  <!-- ============================================== -->
+  <div id="modal-mqtt-config" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+      <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+        <h3 class="text-sm font-extrabold text-slate-900 flex items-center space-x-2">
+          <i data-lucide="radio-tower" class="w-4 h-4 text-blue-600"></i>
+          <span>MQTT WebSocket Connection</span>
+        </h3>
+        <button onclick="toggleMqttConfigModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">WebSocket Broker URL</label>
+          <input type="text" id="mqtt-broker-input" value="wss://broker.emqx.io:8084/mqtt" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs">
+          <p class="text-[11px] text-slate-400 mt-1">EMQX public broker: <code>wss://broker.emqx.io:8084/mqtt</code> or HiveMQ: <code>wss://broker.hivemq.com:8884/mqtt</code></p>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Subscribe Telemetry Topic</label>
+          <input type="text" id="mqtt-topic-input" value="safetywatch/+/telemetry" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Alert Command Topic</label>
+          <input type="text" id="mqtt-alert-topic-input" value="safetywatch/+/alert" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs">
+        </div>
+        <div class="pt-2 flex space-x-2">
+          <button onclick="saveAndConnectMqtt()" class="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold">
+            Connect Live Broker
+          </button>
+          <button onclick="disconnectMqtt()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">
+            Disconnect
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================== -->
+  <!-- MODAL: PROJECT & TEAM CREDITS                  -->
+  <!-- ============================================== -->
+  <div id="modal-project-info" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-7 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div>
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-blue-600">Kongu Engineering College</p>
+          <h3 class="text-sm font-extrabold text-slate-900">Proof of Concept: IoT Industrial Worker Safety</h3>
+        </div>
+        <button onclick="closeProjectInfoModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="py-4 space-y-3.5 text-xs text-slate-700">
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100">
+          <p class="font-bold text-slate-800">Team Mentor:</p>
+          <p class="text-slate-600">Ms. S. Anitha</p>
+        </div>
+
+        <div>
+          <p class="font-bold text-slate-800 mb-1.5">Project Team Members:</p>
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-100">
+              <strong class="text-slate-900 block">Devika B</strong>
+              <span class="text-slate-500 font-mono">25EIR009</span>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-100">
+              <strong class="text-slate-900 block">Dhivya Dharshini J</strong>
+              <span class="text-slate-500 font-mono">25EIR017</span>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-100">
+              <strong class="text-slate-900 block">Likith C</strong>
+              <span class="text-slate-500 font-mono">25EIR127</span>
+            </div>
+            <div class="p-2 rounded-xl bg-slate-50 border border-slate-100">
+              <strong class="text-slate-900 block">Jagatheeshvar S</strong>
+              <span class="text-slate-500 font-mono">23EIR042</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-blue-50/70 p-3 rounded-2xl border border-blue-100 text-[11px] text-blue-900">
+          <strong>Hardware Stack:</strong> ESP32 Dual-Core, MQ-2 (Combustible gas & smoke), MQ-135 (Hazardous Air quality & CO2), DHT-22 (Temp & Humidity), NEO-6M GPS, RC522 RFID, 0.96" OLED & Emergency Buzzer.
+        </div>
+      </div>
+
+      <div class="pt-2 text-right">
+        <button onclick="closeProjectInfoModal()" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer class="border-t border-slate-200 bg-white py-4 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+      <div class="flex items-center space-x-2">
+        <span class="font-bold text-slate-700">SafetyWatch Pro</span>
+        <span>•</span>
+        <span>Kongu Engineering College - Dept. of EIE</span>
+      </div>
+      <div>
+        <span>Real-time Wearable System for Industrial Worker Safety</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Application Logic -->
+  <script src="app.js"></script>
+</body>
+</html>

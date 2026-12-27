@@ -1,0 +1,19 @@
+{
+  "name": "iot-worker-safety-dashboard",
+  "version": "1.0.0",
+  "description": "SafetyWatch Pro - Industrial IoT Monitoring Dashboard for Kongu Engineering College",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "iot",
+    "esp32",
+    "worker-safety",
+    "dashboard",
+    "mqtt",
+    "sensors"
+  ],
+  "author": "Kongu Engineering College - Dept of EIE",
+  "license": "MIT"
+}
